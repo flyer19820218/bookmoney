@@ -1052,6 +1052,10 @@
         const bCode = String(b.code || "").trim().toUpperCase();
         const bSubj = String(b.subj || "");
         const bQty = b.qty || 0;
+        // 書商數量等於全班人數 = 全班統一購買，一律視為全班書(代號 1)，資優生也要買
+        if (students.length > 0 && bQty === students.length) {
+          return { ...b, code: "1" };
+        }
         if (bQty > 0 && /^[A-Z]$/.test(bCode) && counts[bSubj]) {
           const possible = [];
           for (const [grpName, grpCount] of Object.entries(counts[bSubj])) {
@@ -1066,11 +1070,14 @@
     }
 
     function isBookForStudent(bSubj, bCode, sEng, sMath, sSci, sGifted) {
+      // 全班統一購買的書(分組代號 1，例如早修練習卷)：每位學生都要買，資優生也不例外
+      if (bCode === "1") return true;
+
+      // 分組書籍：資優生另外跑班，不購買對應科目的分組書
       if (sGifted === "語資" && ["國", "英"].includes(bSubj)) return false;
       if (sGifted === "數資" && ["數", "自"].includes(bSubj)) return false;
       if (sGifted.includes("語資") && sGifted.includes("數資") && ["國", "英", "數", "自"].includes(bSubj)) return false;
 
-      if (bCode === "1") return true;
       if (bSubj === "英") return checkGroupMatch(sEng, bCode);
       if (bSubj === "數") return checkGroupMatch(sMath, bCode);
       if (bSubj === "自") return checkGroupMatch(sSci, bCode);

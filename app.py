@@ -817,10 +817,17 @@ with tab2:
             '自': df_s[~df_s['自組'].isin(['無', '免', '1', ''])]['自組'].value_counts().to_dict()
         }
         
+        total_students = len(df_s)
+        
         for idx, row in df_b.iterrows():
             b_code = str(row['code']).strip().upper()
             b_subj = str(row['subj'])
             b_qty = row['qty']
+            
+            # 書商數量等於全班人數 = 全班統一購買，一律視為全班書(代號 1)，資優生也要買
+            if total_students > 0 and b_qty == total_students:
+                df_b.at[idx, 'code'] = "1"
+                continue
             
             if b_qty > 0 and re.fullmatch(r'[A-Z]', b_code) and b_subj in counts:
                 subj_counts = counts[b_subj]
@@ -835,12 +842,14 @@ with tab2:
         return df_b
 
     def is_book_for_student(b_subj, b_code, s_eng, s_math, s_sci, s_gifted):
+        # 全班統一購買的書(分組代號 1，例如早修練習卷)：每位學生都要買，資優生也不例外
+        if b_code == "1": return True
+
+        # 分組書籍：資優生另外跑班，不購買對應科目的分組書
         if s_gifted == "語資" and b_subj in ["國", "英"]: return False
         if s_gifted == "數資" and b_subj in ["數", "自"]: return False
         if "語資" in s_gifted and "數資" in s_gifted and b_subj in ["國", "英", "數", "自"]: return False
-        
-        if b_code == "1": return True
-        
+
         if b_subj == "英": return check_group_match(s_eng, b_code)
         if b_subj == "數": return check_group_match(s_math, b_code)
         if b_subj == "自": return check_group_match(s_sci, b_code)
