@@ -1139,11 +1139,51 @@ with tab2:
                         df_s.at[idx, "自組"] = "免"
 
             df_s = df_s.reset_index(drop=True)
-            df_s, tab2_student_records = attach_student_keys(df_s, default_group="無")
 
-            with st.expander("名單與分組狀態預覽"):
-                st.write("請確認全班名單與分組判定結果是否正確：")
-                st.dataframe(df_s[["座號", "姓名", "英組", "數組", "自組", "資優類別"]])
+            with st.expander("名單與分組狀態預覽／手動調整學生身分", expanded=True):
+                st.write(
+                    "請確認全班名單與分組判定結果；若有誤（例如數理資優生沒被判出來），"
+                    "可直接在表格中修改「英組／數組／自組／資優類別」，下方書目與報表會依修改結果重新計算。"
+                )
+                st.caption(
+                    "資優類別：「數資」＝數理資優（不購買數、自分組書）；「語資」＝語文資優（不購買國、英分組書）；"
+                    "「語資/數資」＝兩者皆是；「無」＝一般生。全班統一購買的書（代號 1）一律要買。"
+                )
+                _gifted_opts = ["無", "數資", "語資", "語資/數資"]
+                _edit_cols = ["座號", "姓名", "英組", "數組", "自組", "資優類別"]
+                _edit_src = df_s[_edit_cols].copy()
+                for _c in ["英組", "數組", "自組", "資優類別"]:
+                    _edit_src[_c] = _edit_src[_c].astype(str).str.strip().replace({"": "無", "nan": "無", "1": "無"})
+                # 若檔案內出現選項以外的資優值，補進選項，避免被清空
+                for _v in _edit_src["資優類別"].unique():
+                    if _v not in _gifted_opts:
+                        _gifted_opts.append(_v)
+                _editor_key = "tab2_student_editor_" + "_".join(
+                    f"{getattr(f, 'name', '')}{getattr(f, 'size', '')}"
+                    for f in [file_class, file_eng, file_math] if f
+                )
+                edited_df = st.data_editor(
+                    _edit_src,
+                    use_container_width=True,
+                    hide_index=True,
+                    disabled=["座號", "姓名"],
+                    column_config={
+                        "英組": st.column_config.TextColumn("英組 (無/免=不分組)"),
+                        "數組": st.column_config.TextColumn("數組 (無/免=不分組)"),
+                        "自組": st.column_config.TextColumn("自組 (無/免=不分組)"),
+                        "資優類別": st.column_config.SelectboxColumn(
+                            "資優類別", options=_gifted_opts, required=True
+                        ),
+                    },
+                    key=_editor_key,
+                )
+                for _c in ["英組", "數組", "自組", "資優類別"]:
+                    df_s[_c] = edited_df[_c].astype(str).str.strip().values
+                if st.button("重設為系統自動判定", key="tab2_reset_students"):
+                    st.session_state.pop(_editor_key, None)
+                    st.rerun()
+
+            df_s, tab2_student_records = attach_student_keys(df_s, default_group="無")
 
             all_books_clean_list = []
             
