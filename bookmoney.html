@@ -1383,6 +1383,7 @@
         rawUploadedBooks: [],
         customFees: [{ name: "", subj: "其他", code: "1", price: 0 }],
         removedBookNames: new Set(),
+        studentOverrides: {}, // "座號|姓名" -> { eng, math, sci, gifted }（老師手動調整）
         excludedPairs: new Set(), // "studentKey||bookKey"
         exclMode: "byBook",
         selectedBookKey: null,
@@ -1459,6 +1460,8 @@
               out.sci = "免";
             }
           }
+          const ov = state.studentOverrides[`${out.seat}|${out.name}`];
+          if (ov) Object.assign(out, ov);
           return out;
         });
         return assignStudentKeys(merged);
@@ -1549,7 +1552,13 @@
 
           $("studentPreviewPanel").classList.remove("hidden");
           $("studentPreviewSummary").textContent = `名單與分組狀態預覽（共 ${students.length} 位學生）`;
+          const giftOpts = ["無", "數資", "語資", "語資/數資"];
+          students.forEach(s => { if (!giftOpts.includes(s.gifted)) giftOpts.push(s.gifted); });
+          const grpInput = (s, field) =>
+            `<input class="fee-input stu-edit" style="width:70px;text-align:center;" data-skey="${escHtml(s.seat)}|${escHtml(s.name)}" data-field="${field}" value="${escHtml(s[field])}">`;
           $("studentPreviewTable").innerHTML = `
+            <div class="info-box" style="margin-bottom:10px;">可直接修改下表的組別與資優類別，系統會立即重新計算。「數資」＝數理資優、「語資」＝語文資優、「無」＝一般生。
+              <button type="button" class="fee-select" id="btnResetStudents" style="width:auto;margin-left:8px;">重設為自動判定</button></div>
             <table>
               <thead><tr><th>座號</th><th>姓名</th><th>英組</th><th>數組</th><th>自組</th><th>資優類別</th></tr></thead>
               <tbody>
@@ -1557,14 +1566,30 @@
                   <tr>
                     <td class="center">${escHtml(s.seat)}</td>
                     <td>${escHtml(s.name)}</td>
-                    <td class="center">${escHtml(s.eng)}</td>
-                    <td class="center">${escHtml(s.math)}</td>
-                    <td class="center">${escHtml(s.sci)}</td>
-                    <td class="center">${escHtml(s.gifted)}</td>
+                    <td class="center">${grpInput(s, "eng")}</td>
+                    <td class="center">${grpInput(s, "math")}</td>
+                    <td class="center">${grpInput(s, "sci")}</td>
+                    <td class="center">
+                      <select class="fee-select stu-edit" style="width:auto;" data-skey="${escHtml(s.seat)}|${escHtml(s.name)}" data-field="gifted">
+                        ${giftOpts.map(o => `<option value="${escHtml(o)}" ${o === s.gifted ? "selected" : ""}>${escHtml(o)}</option>`).join("")}
+                      </select>
+                    </td>
                   </tr>
                 `).join("")}
               </tbody>
             </table>`;
+          $("studentPreviewTable").querySelectorAll(".stu-edit").forEach(el => {
+            el.addEventListener("change", () => {
+              const key = el.dataset.skey;
+              const val = String(el.value).trim() || "無";
+              state.studentOverrides[key] = Object.assign({}, state.studentOverrides[key], { [el.dataset.field]: val });
+              renderAll();
+            });
+          });
+          $("btnResetStudents").addEventListener("click", () => {
+            state.studentOverrides = {};
+            renderAll();
+          });
         } else {
           diagBox.classList.add("hidden");
           $("studentPreviewPanel").classList.add("hidden");
@@ -2196,6 +2221,7 @@
         try {
           const mat = await readFileAsMatrix(file);
           state.rawClassStudents = parseClassMatrix(mat);
+          state.studentOverrides = {};
           state.classGradeHint = detectGradeFromMatrix(mat);
           $("boxClass").classList.add("loaded");
           $("statusClass").textContent = `✅ 已載入 ${file.name}（${state.rawClassStudents.length} 位學生）`;
